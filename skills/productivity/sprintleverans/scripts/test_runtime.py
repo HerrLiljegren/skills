@@ -33,12 +33,12 @@ class RuntimeTests(unittest.TestCase):
                           customerNeed='Personal förlorade sina uppgifter.',
                           howIsItSolvedToday='De skriver in allt igen.', solution=SOLUTION,
                           implementationDetails='Källor:\n- [PR 42](https://example.invalid/pr/42)',
-                          note='Sprint 183 · arbete 1–12 nov 2026')
+                          note='Sprint 183, arbete 1 till 12 nov 2026')
         self.save_manifest()
         (self.order_dir / 'order.json').write_text(json.dumps(self.order))
         (self.pack / 'readiness.json').write_text(json.dumps(dict(
-            duplicates={'matches': []}, fingerprint='fake', utvTypeId=1, requesterId=1,
-            api='https://example.invalid/')))
+            duplicates={'matches': []}, fingerprint='fake', utvTypeId=1, handlerId=1,
+            assignments=dict(developerId=1, complexities={'Låg': 1}), api='https://example.invalid/')))
         self.calls = self.root / 'cli-calls'
         self.response = self.root / 'response.json'
         bin_dir = self.root / 'bin'
@@ -135,7 +135,7 @@ print('python -I: locked Markdown dependencies imported from virtual environment
         for actual, expected in [(TEXT + ' Bildens alt-text', 0), ('Ändrad lösning', 1)]:
             with self.subTest(actual=actual):
                 self.response.write_text(json.dumps(dict(success=True, data=dict(
-                    number='42', title=self.order['title'], status='Developed', statusId=7,
+                    number='42', title=self.order['title'], status='Developed', statusId=7, developerId=1,
                     content={'solution': {'text': actual}}))))
                 result = self.invoke('verify')
                 self.assertEqual(expected, result.returncode, result.stderr + result.stdout)

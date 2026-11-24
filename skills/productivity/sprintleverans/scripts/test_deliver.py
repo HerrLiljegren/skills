@@ -27,7 +27,7 @@ class MarkdownCheckTests(unittest.TestCase):
                 (root / 'manifest.json').write_text(json.dumps(manifest))
                 (root / 'orders/one/order.json').write_text(json.dumps(dict(title='Test', solution='Klart.')))
                 (root / 'readiness.json').write_text(json.dumps(dict(
-                    duplicates=dict(matches=[]), fingerprint='local', utvTypeId=1, requesterId=1, api='https://example.com/')))
+                    duplicates=dict(matches=[]), fingerprint='local', utvTypeId=1, handlerId=1, api='https://example.com/')))
                 output = io.StringIO()
                 with patch.object(deliver.Cli, 'read', return_value=dict(
                     id=42, number='42', revision='REV', statusId=1)), contextlib.redirect_stdout(output):
@@ -39,6 +39,58 @@ class MarkdownCheckTests(unittest.TestCase):
                     self.assertEqual('markdown', args[args.index('--format') + 1])
                 self.assertFalse((root / 'ledger.json').exists())
 
+    def dry_run(self, stage, live, ledger=None):
+        """Dry-run one existing Order with assignments supported; return (writes, field files)."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            item = dict(id='one', group='done', selected=True, directory='orders/one', stage=stage,
+                        existingOrderId=42)
+            manifest = dict(environment='development', sprint=184, items=[item],
+                            choices=dict(requireCustomerAccept=False, shouldBeInvoiced=False))
+            (root / 'orders/one').mkdir(parents=True)
+            (root / 'manifest.json').write_text(json.dumps(manifest))
+            (root / 'orders/one/order.json').write_text(json.dumps(dict(
+                title='Test', solution='Klart.', complexity=dict(level='Medel', points=4, reason='Tre PR.'))))
+            (root / 'readiness.json').write_text(json.dumps(dict(
+                duplicates=dict(matches=[]), fingerprint='local', utvTypeId=1, handlerId=14, api='https://example.com/',
+                assignments=dict(developerId=14, complexities={'Låg': 1, 'Medel': 2}))))
+            if ledger:
+                (root / 'ledger.json').write_text(json.dumps(ledger))
+            output = io.StringIO()
+            with patch.object(deliver.Cli, 'read', return_value=dict(
+                    id=42, number='42', revision='LIVE', statusId=deliver.STATUS[stage], **live)), \
+                    contextlib.redirect_stdout(output):
+                self.assertEqual(0, deliver.run(deliver.Pack(root), dry_run=True))
+            lines = output.getvalue().splitlines()
+            writes = [shlex.split(line[4:]) for line in lines if line.startswith('DRY tengella')]
+            fields = [json.loads(line[len('DRY fields '):]) for line in lines if line.startswith('DRY fields')]
+            return writes, fields
+
+    def test_run_writes_developer_and_complexity_that_differ(self):
+        writes, fields = self.dry_run('created', dict(developerId=None, complexityId=2, complexityPoints=None))
+        self.assertEqual([{'developerId': 14, 'complexityPoints': 4}], fields)
+        assign = [w for w in writes if any('assign-' in a for a in w)]
+        self.assertEqual(1, len(assign))
+        self.assertNotIn('--format', assign[0])
+
+    def test_delivered_order_is_backfilled_only_when_it_differs(self):
+        ledger = dict(operations=[], orders=dict(one=dict(title='Test', state='developed', id=42)))
+        writes, fields = self.dry_run('developed', dict(developerId=None, complexityId=None, complexityPoints=None),
+                                      ledger)
+        self.assertEqual([{'developerId': 14, 'complexityId': 2, 'complexityPoints': 4}], fields)
+        self.assertEqual(['order', 'update'], writes[0][1:3])
+        self.assertEqual('LIVE', writes[0][writes[0].index('--expected-revision') + 1])
+        self.assertEqual(1, len(writes))
+        writes, fields = self.dry_run('developed', dict(developerId=14, complexityId=2, complexityPoints=4), ledger)
+        self.assertEqual(([], []), (writes, fields))
+
+    def test_complexity_rating_is_checked(self):
+        order = dict(complexity=dict(level='Mellan', points=0, reason=''))
+        problems = ' '.join(deliver.lint(order, Path('.')))
+        for text in ('complexity.level', 'complexity.points', 'complexity.reason'):
+            self.assertIn(text, problems)
+        self.assertNotIn('unknown fields', problems)
+
     def test_solution_readback_projects_markdown(self):
         self.assertEqual('Uppgifter ligger kvar. Fokus behålls', deliver.solution_text(
             '**Uppgifter** ligger kvar.\n\n- Fokus behålls'))
@@ -49,7 +101,7 @@ class MarkdownCheckTests(unittest.TestCase):
                      howIsItSolvedToday='De skriver in allt igen.',
                      solution='Uppgifterna ligger kvar.\n\n- Fokus behålls',
                      implementationDetails='Källor:\n- [PR 42](https://example.com/pr/42)',
-                     note='Sprint 183 · arbete 1–12 nov 2026')
+                     note='Sprint 183, arbete 1 till 12 nov 2026')
         self.assertEqual([], deliver.lint(order, Path('.')))
 
     def test_sources_still_belong_in_bullets(self):

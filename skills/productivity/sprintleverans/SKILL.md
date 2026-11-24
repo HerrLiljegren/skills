@@ -21,7 +21,8 @@ Resolve the sprint number, the target environment (production unless told otherw
 requester. The sprint is the one the Orders belong to, which may differ from today's active sprint.
 Create the pack folder and `manifest.json` as described in [PACK.md](PACK.md). Internal development
 work defaults to UTV, `requireCustomerAccept: false` and `shouldBeInvoiced: false`; record these in
-`choices` and name them in the shortlist so the user confirms them with the selection.
+`choices` and name them in the shortlist so the user confirms them with the selection. Ansvarig på
+utv. is the requester unless `manifest.developer` names someone else.
 
 Completion: `manifest.json` names the sprint, period, environment, requester and choices.
 
@@ -52,20 +53,28 @@ sees, so it carries the outcome. Choose screenshots from `collect/images.json`, 
 Author narrative fields as Markdown. Use a released CLI whose `order create` and `order update` help
 includes `--format markdown`; `deliver.py` passes it on every create and update.
 
-Completion: `deliver.py check --pack <pack>` passes for every selected item, and you have read each
-Lösning as the audience will see it.
+Rate each Order's complexity from its evidence, following FIELDS.md's `complexity` rubric, and list
+the level, points and reason per Order for the user to confirm or change. The work is done, so rate
+what it took, not an estimate.
+
+Completion: `deliver.py check --pack <pack>` passes for every selected item, the user has confirmed
+each complexity rating, and you have read each Lösning as the audience will see it.
 
 ## 4. Deliver
 
 1. `deliver.py preflight --pack <pack>` resolves the CLI environment, write scope, UTV type,
-   requester and sprint into `readiness.json` and lists Orders whose titles already exist. Resolve
-   every duplicate: set `existingOrderId` to update that Order, or retitle.
+   requester, developer and sprint into `readiness.json` and lists Orders whose titles already
+   exist. Resolve every duplicate: set `existingOrderId` to update that Order, or retitle. Its
+   `assignments` entry is null while the API or CLI cannot write Ansvarig på utv. and Komplexitet
+   (it warns); `run` then leaves them unset and `verify` reports them.
 2. `deliver.py run --pack <pack> --dry-run` prints every command. Check it against the approved
    stage.
 3. `deliver.py run --pack <pack>` creates or updates each Order and takes it through the normal flow
-   to its stage: create, submit, approve, prioritize, assign sprint, Lösning and
-   Implementationsdetaljer, images, mark developed. Each step's operation ID goes to `ledger.json`
-   before dispatch. One blocked item does not stop the others.
+   to its stage: create, Ansvarig and Komplexitet, submit, approve, prioritize, assign sprint,
+   Lösning and Implementationsdetaljer, images, mark developed. For an Order already at its stage it
+   only writes Ansvarig and Komplexitet where they differ, so rerun `preflight` and `run` once the
+   API accepts them. Each step's operation ID goes to `ledger.json` before dispatch. One blocked
+   item does not stop the others.
 
 Use the launcher above for each command. `preflight` and `run` check the final verifier's Markdown
 parser before any Order operation; resolve runtime failures before continuing.
@@ -78,10 +87,10 @@ Completion: `run` reports every selected item at its stage, or names its blocker
 
 ## 5. Verify and hand back
 
-Run `deliver.py verify --pack <pack>`. It reads back each Order and its linked DevOps story, and
-writes `LEVERANS-<N>.md` with Present links. Open one Order's Present page in the user's browser to
-check that Lösning and its image render well, with clickable links and real list bullets in the
-authored narrative fields.
+Run `deliver.py verify --pack <pack>`. It reads back each Order, including Ansvarig på utv. and
+Komplexitet, and its linked DevOps story, and writes `LEVERANS-<N>.md` with Present links. Open one
+Order's Present page in the user's browser to check that Lösning and its image render well, with
+clickable links and real list bullets in the authored narrative fields.
 
 Completion: hand back the `LEVERANS-<N>.md` link, the count reached per stage, each blocker with its
 operation ID, and any `wip` items presented without an Order.

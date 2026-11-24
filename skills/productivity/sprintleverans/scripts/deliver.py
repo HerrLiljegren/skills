@@ -30,6 +30,8 @@ STATUS = {'created': 1, 'submitted': 2, 'approved': 5, 'in-sprint': 10, 'develop
 STEPS = [('submit', 2, 'submitted'), ('approve', 5, 'approved'), ('prioritize', 5, 'approved'),
          ('assign-sprint', 10, 'in-sprint')]
 STAGE_ORDER = ['created', 'submitted', 'approved', 'in-sprint', 'developed']
+COMPLEXITY_LEVELS = ('Låg', 'Medel', 'Hög', 'Extrem')
+ASSIGNMENTS_PR = 'Tengella_bare PR 6095 and the matching CLI change'
 URL = re.compile(r'https?://\S+')
 
 
@@ -63,9 +65,17 @@ class Pack:
 def lint(order: dict, root: Path) -> list[str]:
     """Mechanical FIELDS.md rules; judgement (voice, outcome-first) stays with the reviewer."""
     problems = []
-    unknown = set(order) - ORDER_FIELDS - {'images'}
+    unknown = set(order) - ORDER_FIELDS - {'images', 'complexity'}
     if unknown:
         problems.append(f'unknown fields: {sorted(unknown)}')
+    if 'complexity' in order:
+        rating = order['complexity'] if isinstance(order['complexity'], dict) else {}
+        if rating.get('level') not in COMPLEXITY_LEVELS:
+            problems.append(f"complexity.level must be one of {list(COMPLEXITY_LEVELS)}")
+        if type(rating.get('points')) is not int or rating['points'] < 1:
+            problems.append('complexity.points must be a positive integer')
+        if not str(rating.get('reason') or '').strip():
+            problems.append('complexity.reason is empty; state the evidence behind the rating')
     for field in ('title', 'purpose', 'customerNeed', 'howIsItSolvedToday', 'solution',
                   'implementationDetails', 'note'):
         if not str(order.get(field) or '').strip():
@@ -79,7 +89,11 @@ def lint(order: dict, root: Path) -> list[str]:
         problems.append('solution contains a URL or PR reference; move it to implementationDetails')
     note = order.get('note') or ''
     if '\n' in note.strip() or not note.startswith('Sprint '):
-        problems.append('note must be one line starting "Sprint <N> · arbete …"')
+        problems.append('note must be one line starting "Sprint <N>, arbete …"')
+    # The Operations API HTML-encodes the note and WebGUI shows it raw, so U+00A0–U+00FF
+    # (·, å, ä, ö) appear as entities in Kommentar until the API stores it as plain text.
+    if encoded := sorted({c for c in note if '\u00a0' <= c <= '\u00ff'}):
+        problems.append(f"note contains {''.join(encoded)}, which Kommentar shows as HTML entities")
     for line in (order.get('implementationDetails') or '').splitlines():
         if URL.search(line) and not re.match(r'^\s*(?:[-+*]|•)\s+', line):
             problems.append(f'source URL outside a bullet: {line.strip()[:60]}')
@@ -189,30 +203,47 @@ def preflight(pack: Pack, apphost: str | None) -> int:
     if 'tengella:operations:order:write' not in (active.get('sessionKey') or ''):
         raise SystemExit('The CLI session lacks Order write scope; sign in again with consent.')
     types = cli.read('order', 'options', '--kind', 'types', '--page-size', '100')['items']
-    requesters = cli.read('order', 'options', '--kind', 'requesters', '--page-size', '100')['items']
+    # The Operations contract names the Order's requester its handler.
+    requesters = cli.read('order', 'options', '--kind', 'handlers', '--page-size', '100')['items']
     utv = [t for t in types if t['label'] == 'UTV']
     requester = [r for r in requesters if r['label'] == manifest['requester']]
+    # Ansvarig på utv. defaults to the requester: internal work is delivered by the one who orders it.
+    developer = [r for r in requesters if r['label'] == manifest.get('developer', manifest['requester'])]
     sprint = cli.read('order', 'sprint', 'show', '--sprint', str(manifest['sprint']))
-    if len(utv) != 1 or len(requester) != 1 or not sprint.get('exists'):
-        raise SystemExit(json.dumps({'utv': utv, 'requester': requester, 'sprint': sprint}, ensure_ascii=False))
-    titles = {order['title'].strip().lower(): item['id'] for item, order in pack.items(selected_only=False)}
+    if len(utv) != 1 or len(requester) != 1 or len(developer) != 1 or not sprint.get('exists'):
+        raise SystemExit(json.dumps({'utv': utv, 'requester': requester, 'developer': developer, 'sprint': sprint},
+                                    ensure_ascii=False))
+    # The complexities option kind ships with the developer and complexity write fields, so it
+    # tells whether this server and CLI accept them.
+    try:
+        levels = cli.read('order', 'options', '--kind', 'complexities', '--page-size', '100')['items']
+        assignments = {'developerId': developer[0]['id'], 'complexities': {l['label']: l['id'] for l in levels}}
+    except RuntimeError as error:
+        assignments = None
+        print(json.dumps({'warning': f'Ansvarig and Komplexitet are not writable yet ({ASSIGNMENTS_PR}): {error}'},
+                         ensure_ascii=False))
+    titles = {order['title'].strip().lower(): item for item, order in pack.items(selected_only=False)}
     duplicates, cursor, checked = [], None, 0
     while True:
-        page = cli.read('order', 'list', '--page-size', '100', *(['--after', cursor] if cursor else []))
+        # `order list` defaults to active Orders; duplicates include closed ones.
+        page = cli.read('order', 'list', '--status', 'any', '--page-size', '100',
+                        *(['--after', cursor] if cursor else []))
         for order in page['items']:
             checked += 1
-            if order['title'].strip().lower() in titles:
-                duplicates.append({'item': titles[order['title'].strip().lower()], 'orderId': order['id'],
-                                   'number': order['number'], 'status': order['status']})
+            item = titles.get(order['title'].strip().lower())
+            # An item already bound to this Order through existingOrderId is not a duplicate.
+            if item and item.get('existingOrderId') != order['id']:
+                duplicates.append({'item': item['id'], 'orderId': order['id'],
+                                   'number': order['number'], 'status': order['statusName']})
         cursor = page.get('nextCursor')
         if not page.get('hasNextPage') or not cursor:
             break
     readiness = {'checkedAt': now(), 'environment': active['name'], 'api': active['api'].rstrip('/') + '/',
                  'fingerprint': active['fingerprint'], 'apphost': apphost, 'utvTypeId': utv[0]['id'],
-                 'requesterId': requester[0]['id'], 'sprint': sprint,
+                 'handlerId': requester[0]['id'], 'assignments': assignments, 'sprint': sprint,
                  'duplicates': {'checked': checked, 'matches': duplicates}}
     save(pack.root / 'readiness.json', readiness)
-    print(json.dumps({k: readiness[k] for k in ('environment', 'utvTypeId', 'requesterId')} |
+    print(json.dumps({k: readiness[k] for k in ('environment', 'utvTypeId', 'handlerId', 'assignments')} |
                      {'sprint': sprint['iterationPath'], 'duplicates': duplicates}, ensure_ascii=False))
     return 1 if duplicates else 0
 
@@ -271,12 +302,47 @@ def run(pack: Pack, dry_run: bool) -> int:
             raise RuntimeError(f'{key}: exit {code}; operation {operation} retained for inspection.')
         return document['data']
 
+    def applied(item, step):
+        """For an existing Order, a step an earlier run verified is skipped: its cached revision
+        predates later steps and manual edits, so the live revision from `order show` stands."""
+        return bool(item.get('existingOrderId')) and any(
+            row['key'] == f"{item['id']}/{step}" and row['state'] == 'verified' for row in ledger['operations'])
+
+    def wanted(order):
+        """Ansvarig på utv. and the agent's confirmed complexity rating, once the API accepts them."""
+        support = readiness.get('assignments')
+        if not support:
+            return {}
+        values = {'developerId': support['developerId']}
+        if rating := order.get('complexity'):
+            values |= {'complexityId': support['complexities'][rating['level']], 'complexityPoints': rating['points']}
+        return values
+
+    def assign(item, order, identifier, revision, live, status, fresh):
+        """Write the fields that differ from `live`. With a fresh read, a step an earlier run verified
+        is skipped: its value was changed by hand since, and the live revision stands."""
+        change = {k: v for k, v in wanted(order).items() if live.get(k) != v}
+        if not change:
+            return revision
+        step = f"assign-{hashlib.sha256(json.dumps(change, sort_keys=True).encode()).hexdigest()[:8]}"
+        if fresh and any(row['key'] == f"{item['id']}/{step}" and row['state'] == 'verified'
+                         for row in ledger['operations']):
+            return revision
+        file = root / item['directory'] / 'execution' / f'{step}-request.json'
+        if dry_run:
+            print('DRY fields', json.dumps(change, ensure_ascii=False))
+        else:
+            file.parent.mkdir(exist_ok=True)
+            save(file, change)
+        return effects(dispatch(item, step, ['order', 'update', '--id', str(identifier), '--expected-revision', revision,
+                                             '--fields-file', str(file)]), status)['revision']
+
     def effects(data, status):
         if dry_run:
             return {'revision': 'REV', 'workItemId': None, 'syncState': 'NotRequired', 'orderId': 0, 'number': '0'}
         value = data['effects']
         assert data['localState'] == 'confirmed' and data['readbackVerified'] is True, data
-        assert value['status'] == status, value
+        assert value['statusId'] == status, value
         assert value['syncState'] in ('NotRequired', 'Succeeded'), value
         return value
 
@@ -284,6 +350,17 @@ def run(pack: Pack, dry_run: bool) -> int:
         for item, order in pack.items():
             state = ledger['orders'].setdefault(item['id'], {'title': order['title']})
             if state.get('state') == item.get('stage', 'developed'):
+                # Delivered before the API took Ansvarig and Komplexitet: backfill them only.
+                if wanted(order) and state.get('id'):
+                    try:
+                        live = cli.read('order', 'show', '--id', str(state['id']))
+                        state['revision'] = assign(item, order, state['id'], live['revision'], live, live['statusId'], True)
+                        state.pop('blocker', None)
+                    except Exception as error:
+                        state['blocker'] = str(error)
+                        print(json.dumps({'event': 'blocked', 'item': item['id'], 'reason': str(error)},
+                                         ensure_ascii=False), flush=True)
+                    persist()
                 continue
             state.pop('blocker', None)
             folder = root / item['directory']
@@ -301,11 +378,13 @@ def run(pack: Pack, dry_run: bool) -> int:
                     file = folder / 'execution' / 'update-early.json'
                     if not dry_run:
                         save(file, {'content': early})
-                    revision = effects(dispatch(item, 'update-early', ['order', 'update', '--format', 'markdown', '--id', str(identifier),
-                                       '--expected-revision', revision, '--fields-file', str(file)]), current['statusId'])['revision']
+                    if not applied(item, 'update-early'):
+                        revision = effects(dispatch(item, 'update-early', ['order', 'update', '--format', 'markdown', '--id', str(identifier),
+                                           '--expected-revision', revision, '--fields-file', str(file)]), current['statusId'])['revision']
                     current_status = current['statusId']
+                    revision = assign(item, order, identifier, revision, current, current_status, True)
                 else:
-                    creation = {'orderTypeId': readiness['utvTypeId'], 'requesterId': readiness['requesterId'], **choices,
+                    creation = {'orderTypeId': readiness['utvTypeId'], 'handlerId': readiness['handlerId'], **choices,
                                 'content': {k: v for k, v in content.items() if k not in LATE_FIELDS}}
                     file = folder / 'execution' / 'create-request.json'
                     if not dry_run:
@@ -314,6 +393,7 @@ def run(pack: Pack, dry_run: bool) -> int:
                     result = effects(dispatch(item, 'create', ['order', 'create', '--format', 'markdown', '--fields-file', str(file)]), 1)
                     identifier, number, revision, done = result['orderId'], result['number'], result['revision'], 0
                     prioritized, current_status = False, 1
+                    revision = assign(item, order, identifier, revision, {}, current_status, False)
                 state.update({'id': identifier, 'number': number, 'state': STAGE_ORDER[done],
                               'url': f"{readiness['api']}Order/Review?orderId={identifier}"})
                 persist()
@@ -337,9 +417,12 @@ def run(pack: Pack, dry_run: bool) -> int:
                     file = folder / 'execution' / 'update-late.json'
                     if not dry_run:
                         save(file, {'content': late})
-                    revision = effects(dispatch(item, 'update-late', ['order', 'update', '--format', 'markdown', '--id', str(identifier),
-                                       '--expected-revision', revision, '--fields-file', str(file)]), current_status)['revision']
+                    if not applied(item, 'update-late'):
+                        revision = effects(dispatch(item, 'update-late', ['order', 'update', '--format', 'markdown', '--id', str(identifier),
+                                           '--expected-revision', revision, '--fields-file', str(file)]), current_status)['revision']
                     for index, image in enumerate(order.get('images', [])):
+                        if applied(item, f'image-{index}'):
+                            continue
                         source = root / image['path']
                         digest = hashlib.sha256(source.read_bytes()).hexdigest().upper()
                         data = dispatch(item, f'image-{index}', ['order', 'file', 'upload', '--id', str(identifier),
@@ -426,9 +509,23 @@ def verify(pack: Pack) -> int:
             continue
         final = cli.read('order', 'show', '--id', str(state['id']))
         row = {'item': item['id'], 'orderId': state['id'], 'number': final['number'], 'title': final['title'],
-               'status': final.get('status'), 'statusId': final['statusId'], 'sprint': final.get('sprint'),
+               'status': final.get('statusName'), 'statusId': final['statusId'], 'sprint': final.get('sprint'),
                'workItemId': final.get('workItemId'), 'workItemUrl': final.get('workItemUrl'),
                'presentationUrl': f"{readiness['api']}Order/Present?orderId={state['id']}"}
+        row |= {'developer': final.get('developerName'), 'complexity': final.get('complexity'),
+                'complexityPoints': final.get('complexityPoints')}
+        support = readiness.get('assignments')
+        if not support:
+            problems.append(f"{item['id']}: Ansvarig på utv. and Komplexitet not written; the API lacks them "
+                            f"({ASSIGNMENTS_PR}). Deploy it, rerun preflight and run.")
+        else:
+            if final.get('developerId') != support['developerId']:
+                problems.append(f"{item['id']}: Ansvarig på utv. is {final.get('developerName')}, expected developer "
+                                f"{support['developerId']}")
+            rating = order.get('complexity')
+            if rating and (final.get('complexity'), final.get('complexityPoints')) != (rating['level'], rating['points']):
+                problems.append(f"{item['id']}: Komplexitet is {final.get('complexity')}/{final.get('complexityPoints')}, "
+                                f"expected {rating['level']}/{rating['points']}")
         expected = STATUS[item.get('stage', 'developed')]
         if final['statusId'] != expected:
             problems.append(f"{item['id']}: status {final['statusId']}, expected {expected}")

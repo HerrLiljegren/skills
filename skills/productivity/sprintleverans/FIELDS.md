@@ -79,19 +79,36 @@ Så används det: <kommando eller klickväg, 1–3 rader, indraget två mellansl
 
 Verifiering:
 
-- <hur det verifierades och var: test, miljö, granskning>
+- <hur det verifierades och var: automatiska tester, miljö, granskning>
 
 Status:
 
-- <Sammanfogad i master ÅÅÅÅ-MM-DD> · <Driftsatt ÅÅÅÅ-MM-DD | Ej driftsatt än>
+- Färdigutvecklad <d mån ÅÅÅÅ>
+- <Ingår i release v<sprint>.0.0 | Driftsatt d mån ÅÅÅÅ | Ingår i appversion X, inskickad d mån
+  ÅÅÅÅ>
 
 Källor:
 
-- [PR <nr> – <repo>](url)
+- [Ärende <nr> i CCS](https://ccs.tengella.se/Ticket/Edit?ticketId=<ticket id>)
+- [<DEV-nr> – <issuens titel>](url)
+- [PR <nr> – <PR:ens titel>](url)
 ```
 
-Leave out **Så används det** when there is nothing to run or click. Every source is one bullet with
-its URL ✓. Supporting screenshots attach here.
+Leave out **Så används det** when there is nothing to run or click. Use established Swedish words,
+never coined ones: "Automatiska tester för …" without the tool or test kind, not "skärmtester";
+"Färdigutvecklad", not "Klar i koden" or "Sammanfogad i main". Status gives each fact its own
+bullet.
+
+A sprint's Tengella_bare work is not deployed when it is presented: after the Wednesday meeting,
+develop is cut to `release/v<sprint>.0.0`, which goes through QA before it reaches production. Work
+that is only on develop says `Ingår i release v<sprint>.0.0`, never "Ej driftsatt än". Only a hotfix
+already merged to master is `Driftsatt <date>`. Other repos ship on their own cadence: name the
+release, app or package version that contains the change.
+
+Every source is one bullet with its URL ✓: one per ticket, issue and PR, labelled with its real
+title, never several links in one bullet. A CCS ticket links to `Ticket/Edit?ticketId=` with the
+database ID that `tengella ticket show <number> --json` returns as `ticket.id`, not the ticket
+number. Supporting screenshots attach here.
 
 ### `whereInSystem`: Var i systemet (optional)
 
@@ -99,8 +116,32 @@ A menu path for user-facing changes: `Kund › Redigera › Taggar`.
 
 ### `note`: Anteckning
 
-One line ✓: `Sprint <N> · arbete <d mån>–<d mån ÅÅÅÅ>`. It stays on the Order permanently; keep
+One line ✓: `Sprint <N>, arbete <d mån> till <d mån ÅÅÅÅ>`. It stays on the Order permanently; keep
 preparation instructions and caveats in the pack's `notes.md`.
+
+Use no `·`, `å`, `ä` or `ö` in the note. The Operations API HTML-encodes it, and WebGUI's Kommentar
+box shows the entity (`&#183;`) instead of the character; `check` refuses them.
+
+### `complexity`: Komplexitet and Komplexitetspoäng
+
+You rate it after the work is done, from the evidence in `notes.md`, and the user confirms it with
+the Order. It is not narrative: `deliver.py` writes it as the Order's complexity level and points,
+which `Order/Priority` sums per sprint.
+
+```json
+"complexity": { "level": "Medel", "points": 4, "reason": "Tre PR i två repo, fyra arbetsdagar." }
+```
+
+| `level` ✓ | `points` | Typical evidence                                                  |
+| --------- | -------- | ----------------------------------------------------------------- |
+| `Låg`     | 2        | One small PR, one area, a day or less                             |
+| `Medel`   | 4        | A few PRs or one sizeable PR, a few days                          |
+| `Hög`     | 8        | Several repos or layers, a migration or contract change, a week+  |
+| `Extrem`  | 16       | Most of the sprint, cross-team, or a production incident to steer |
+
+Points are a positive integer ✓; recent Orders use 2, 4 and 8, and `Extrem` has no precedent yet, so
+say so when you use it. The reason names the evidence in one sentence ✓. Leave `complexity` out when
+the evidence is too thin to rate, and say why in the shortlist.
 
 ## Images
 
@@ -123,9 +164,10 @@ it.
   "customerNeed": "Personal som gick direkt från taggar till RUT förlorade det de nyss skrivit.",
   "howIsItSolvedToday": "De fyllde i RUT och intilliggande fält en gång till.",
   "suggestedSolution": "Omfattning:\n- Enkel- och flervalsväljare för kundtaggar\n- Fokusbyte med tabb och klick",
-  "implementationDetails": "Så fungerar det:\n- Blur-hanteringen återställer bara komponentens eget sökfält\n- Destinationsfältets värde och fokus lämnas orörda\n\nVerifiering:\n- Komponenttester för enkel- och flerval\n\nStatus:\n- Sammanfogad i master 2026-11-04 · Driftsatt 2026-11-05\n\nKällor:\n- [PR 5674 – Tengella_bare](https://dev.azure.com/tengella/Tengella/_git/Tengella_bare/pullrequest/5674)",
+  "implementationDetails": "Så fungerar det:\n- Blur-hanteringen återställer bara komponentens eget sökfält\n- Destinationsfältets värde och fokus lämnas orörda\n\nVerifiering:\n- Automatiska tester för enkel- och flerval\n\nStatus:\n- Färdigutvecklad 4 nov 2026\n- Driftsatt 5 nov 2026\n\nKällor:\n- [PR 5674 – fix(tags): preserve adjacent fields on blur](https://dev.azure.com/tengella/Tengella/_git/Tengella_bare/pullrequest/5674)",
   "whereInSystem": "Kund › Redigera › Taggar",
-  "note": "Sprint 183 · arbete 28 okt–11 nov 2026",
+  "note": "Sprint 183, arbete 28 okt till 11 nov 2026",
+  "complexity": { "level": "Låg", "points": 2, "reason": "En PR i en komponent, en arbetsdag." },
   "images": [
     {
       "path": "images/taggar-rut.png",

@@ -48,4 +48,7 @@ these paths; keep the names exact.
 - `selected` and `authorization` change only on the user's word. Put their instruction, verbatim, in
   `authorization.instruction` and set `orderWrites: true`; `deliver.py run` refuses to write without
   it.
-- `existingOrderId` set means deliver.py updates that Order instead of creating one.
+- `existingOrderId` set means deliver.py updates that Order instead of creating one; preflight does
+  not count that Order as a duplicate.
+- `developer` (optional) names Ansvarig på utv. as the handler label in
+  `order options --kind handlers`; it defaults to `requester`.
