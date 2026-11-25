@@ -15,5 +15,6 @@ Daily code and technical work.
 
 ## Model-invoked
 
+- [`csharp-15`](./csharp-15/SKILL.md) — write, review and modernize C# 15 (.NET 11) code
 - [`prune-branches`](./prune-branches/SKILL.md) — delete merged PR branches and
   their worktrees, locally and on the remote
