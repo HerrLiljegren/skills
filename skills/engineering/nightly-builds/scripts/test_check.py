@@ -51,7 +51,7 @@ class ContractTests(unittest.TestCase):
     def test_success_is_silent_and_never_fetches_logs(self):
         code, payload = check.check(self.fetch)
         self.assertEqual((code, payload), (0, None))
-        self.assertEqual(len(self.calls), 3)
+        self.assertCountEqual([params["definitions"] for _, params, _ in self.calls], [54, 55, 53, 67, 68])
         output = io.StringIO()
         with patch.object(check, "check", return_value=(code, payload)), patch("sys.argv", ["check.py"]), contextlib.redirect_stdout(output):
             self.assertEqual(check.main(), 0)

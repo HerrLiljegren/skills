@@ -14,7 +14,7 @@ from pathlib import Path
 ORGANIZATION = "https://dev.azure.com/tengella"
 PROJECT = "Tengella"
 BASE = f"{ORGANIZATION}/{PROJECT}"
-DEFINITIONS = (54, 55, 53)
+DEFINITIONS = (54, 55, 53, 67, 68)  # 67 publishes T3 Code, 68 previews the next rebase.
 TEST_RESULT_LIMIT = 200
 TEST_DETAIL_LIMIT = 50
 ERROR = re.compile(r"##\[error\]|\berror\b|exception|\bfailed\b|failure|fatal", re.I)
@@ -202,7 +202,8 @@ def check(fetch=get):
 
 def main():
     parser = argparse.ArgumentParser(description=(
-        "Check latest completed runs of definitions 54, 55, 53 (queue time descending, all reasons). "
+        f"Check latest completed runs of definitions {', '.join(map(str, DEFINITIONS))} "
+        "(queue time descending, all reasons). "
         "Stdout is empty on success (exit 0); JSON failure evidence, including failed test results "
         "grouped by assembly and error, exits 1; "
         "incomplete lookup exits 2. Uses az devops invoke with existing Azure CLI authentication "
