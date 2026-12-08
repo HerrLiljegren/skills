@@ -69,5 +69,14 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual('session', by_path[str(lead)]['source'])
 
 
+class SolvesTests(unittest.TestCase):
+    def test_solves_takes_the_single_key_in_its_paragraph(self):
+        description = ('**Solves:** Record links on origins.\n[DEV-329](https://linear.app/tengella/issue/DEV-329)'
+                       '\n\n## Summary\nSee DEV-1.')
+        self.assertEqual('DEV-329', collect.solves(description))
+        self.assertIsNone(collect.solves('**Solves:** DEV-1 and DEV-2'))
+        self.assertIsNone(collect.solves('## Summary\nDEV-3'))
+
+
 if __name__ == '__main__':
     unittest.main()

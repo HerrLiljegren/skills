@@ -45,7 +45,9 @@ the evidence for `done`; open PRs, prototypes and investigations are `wip`. Put 
 Completion: the user sees a numbered shortlist (title, one-line outcome, evidence, done/wip) and
 selects, merges or drops items. Record their instruction verbatim in `manifest.authorization`,
 together with the terminal stage they approved. Approval to create Orders authorizes only creation;
-a later stage needs its own approval.
+a later stage needs its own approval. Name each item's Utvecklingsarbete links in the shortlist:
+Linear issues, delivery PRs and any existing Ticket or Order they answer. Set
+`authorization.developmentLinks` only when the user approves them.
 
 ## 3. Author the Orders
 
@@ -55,6 +57,11 @@ sees, so it carries the outcome. Choose screenshots from `collect/images.json`, 
 
 Author narrative fields as Markdown. Use a released CLI whose `order create` and `order update` help
 includes `--format markdown`; `deliver.py` passes it on every create and update.
+
+Fill `developmentLinks` per FIELDS.md from `collect/prs.json`, the Linear MCP and each PR's merge in
+its target branch. Add a Ticket or Order origin only after checking that the issue's Linear origin
+attachment matches `tengella ticket show` or `tengella order show`. Origins hold customer data: keep
+their content out of `notes.md` beyond the number.
 
 Rate each Order's complexity from its evidence, following FIELDS.md's `complexity` rubric, and list
 the level, points and reason per Order for the user to confirm or change. The work is done, so rate
@@ -73,11 +80,14 @@ each complexity rating, and you have read each Lösning as the audience will see
 2. `deliver.py run --pack <pack> --dry-run` prints every command. Check it against the approved
    stage.
 3. `deliver.py run --pack <pack>` creates or updates each Order and takes it through the normal flow
-   to its stage: create, Ansvarig and Komplexitet, submit, approve, prioritize, assign sprint,
-   Lösning and Implementationsdetaljer, images, mark developed. For an Order already at its stage it
-   only writes Ansvarig and Komplexitet where they differ, so rerun `preflight` and `run` once the
-   API accepts them. Each step's operation ID goes to `ledger.json` before dispatch. One blocked
-   item does not stop the others.
+   to its stage: create, Supportärende, Ansvarig and Komplexitet, submit, approve, prioritize,
+   assign sprint, Lösning and Implementationsdetaljer, images, mark developed. It then ensures the
+   `developmentLinks` on the Order and each listed origin, records verified merges and reads each
+   target back. For an Order already at its stage it only sends the narrative fields you changed in
+   `order.json` since delivery, writes Supportärende, Ansvarig and Komplexitet where they differ,
+   and adds any missing links. Rerun `preflight` and `run` after such edits or once the API accepts
+   them. A link gap never blocks the Order; `run` lists gaps in its final `linkGaps`. Each step's
+   operation ID goes to `ledger.json` before dispatch. One blocked item does not stop the others.
 
 Use the launcher above for each command. `preflight` and `run` check the final verifier's Markdown
 parser before any Order operation; resolve runtime failures before continuing.
@@ -90,10 +100,12 @@ Completion: `run` reports every selected item at its stage, or names its blocker
 
 ## 5. Verify and hand back
 
-Run `deliver.py verify --pack <pack>`. It reads back each Order, including Ansvarig på utv. and
-Komplexitet, and its linked DevOps story, and writes `LEVERANS-<N>.md` with Present links. Open one
-Order's Present page in the user's browser to check that Lösning and its image render well, with
-clickable links and real list bullets in the authored narrative fields.
+Run `deliver.py verify --pack <pack>`. It reads back each Order, including Supportärende, Ansvarig
+på utv., Komplexitet and the Utvecklingsarbete links on it and its origins, and its linked DevOps
+story, and writes `LEVERANS-<N>.md` with Present links. Open one Order's Present page in the user's
+browser to check that Lösning and its image render well, with clickable links and real list bullets
+in the authored narrative fields.
 
 Completion: hand back the `LEVERANS-<N>.md` link, the count reached per stage, each blocker with its
-operation ID, and any `wip` items presented without an Order.
+operation ID, each link gap with the missing evidence, and any `wip` items presented without an
+Order.

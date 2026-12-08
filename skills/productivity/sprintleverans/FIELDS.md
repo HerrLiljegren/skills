@@ -90,14 +90,15 @@ Status:
 Källor:
 
 - [Ärende <nr> i CCS](https://ccs.tengella.se/Ticket/Edit?ticketId=<ticket id>)
-- [<DEV-nr> – <issuens titel>](url)
-- [PR <nr> – <PR:ens titel>](url)
+- [<källa som inte är en issue eller PR>](url)
 ```
 
-Leave out **Så används det** when there is nothing to run or click. Use established Swedish words,
-never coined ones: "Automatiska tester för …" without the tool or test kind, not "skärmtester";
-"Färdigutvecklad", not "Klar i koden" or "Sammanfogad i main". Status gives each fact its own
-bullet.
+Källor lists only sources that `developmentLinks` does not show: the CCS Ticket, a build, a wiki
+page. Linear issues and delivery PRs appear under Utvecklingsarbete, so `check` refuses them in
+Källor ✓. Leave out **Källor** when nothing remains. Leave out **Så används det** when there is
+nothing to run or click. Use established Swedish words, never coined ones: "Automatiska tester för
+…" without the tool or test kind, not "skärmtester"; "Färdigutvecklad", not "Klar i koden" or
+"Sammanfogad i main". Status gives each fact its own bullet.
 
 A sprint's Tengella_bare work is not deployed when it is presented: after the Wednesday meeting,
 develop is cut to `release/v<sprint>.0.0`, which goes through QA before it reaches production. Work
@@ -143,6 +144,55 @@ Points are a positive integer ✓; recent Orders use 2, 4 and 8, and `Extrem` ha
 say so when you use it. The reason names the evidence in one sentence ✓. Leave `complexity` out when
 the evidence is too thin to rate, and say why in the shortlist.
 
+### `developmentLinks`: Utvecklingsarbete
+
+Not narrative: `deliver.py` links the Order's Linear issues and delivery PRs under
+Utvecklingsarbete, which staff see in WebGUI and the customer never does. It adds the same links to
+each existing Ticket or Order the work answers.
+
+```json
+"developmentLinks": {
+  "issues": [{ "key": "DEV-329", "id": "<Linear issue UUID>", "title": "Record origin links" }],
+  "pullRequests": [
+    {
+      "id": 6617,
+      "repositoryId": "<Azure Repos repository UUID>",
+      "project": "Tengella",
+      "repository": "skills",
+      "title": "feat(skills): record development links on issue origins",
+      "issue": "DEV-329",
+      "merge": { "commit": "<40-character SHA>", "mergedAt": "2026-12-08T10:14:03+01:00" }
+    }
+  ],
+  "origins": [{ "kind": "ticket", "number": "10048", "issues": ["DEV-329"] }]
+}
+```
+
+- `issues`: each Linear issue behind the Order, with its key, UUID and title from the Linear MCP ✓.
+- `pullRequests`: each merged delivery PR. `id`, `repositoryId`, `project`, `repository` and `title`
+  come from `collect/prs.json` ✓. `issue` is its **Solves** issue (`solves` in `prs.json`), which
+  must also be in `issues` ✓. Leave it `null` when the PR has no Solves issue.
+- `merge`: the merge commit on the PR's target branch, which `pr show` does not return. In a local
+  clone, fetch the target branch, find the commit with
+  `git log origin/<target> --first-parent --format='%H %cI' --grep='pull request <id> ' --grep='Merged PR <id>:'`,
+  and confirm `git merge-base --is-ancestor <commit> origin/<target>`. Use its full SHA and
+  committer time ✓. A stacked PR targets a feature branch that is often deleted after its own PR
+  merges. Then run the same `git log` without `--first-parent` on the branch that feature branch
+  merged into (usually `origin/develop`), and confirm containment there. Leave `merge` out when you
+  cannot verify it, and say so in `notes.md`.
+- `origins`: an existing Ticket or Order that a listed issue answers, with that issue's key ✓. List
+  only an issue's verified direct origin: its Linear origin attachment matches `ticket show` or
+  `order show` for that number. The origin gets those issues and the PRs that solve them. When
+  exactly one origin is a Ticket, `deliver.py` also sets it as the Order's Supportärende, unless the
+  Order already names a Ticket there.
+
+A PR has one delivering issue across every Ticket and Order. If a target already links the PR to
+another issue, `run` and `verify` report the conflict and leave it for the user.
+
+Utvecklingsarbete shows each link's title beside its key or PR number, so every issue and PR needs
+its exact title, at most 300 characters ✓. Readback reports a link without it as a gap. After you
+change `developmentLinks`, a rerun writes the affected targets again.
+
 ## Images
 
 PNG or JPEG, at most 20 MiB. Each image names its field and alt text (at most 500 characters ✓) that
@@ -164,10 +214,23 @@ scale 2 (`1600+ px` wide). Open each image at 100% before using it.
   "customerNeed": "Personal som gick direkt från taggar till RUT förlorade det de nyss skrivit.",
   "howIsItSolvedToday": "De fyllde i RUT och intilliggande fält en gång till.",
   "suggestedSolution": "Omfattning:\n- Enkel- och flervalsväljare för kundtaggar\n- Fokusbyte med tabb och klick",
-  "implementationDetails": "Så fungerar det:\n- Blur-hanteringen återställer bara komponentens eget sökfält\n- Destinationsfältets värde och fokus lämnas orörda\n\nVerifiering:\n- Automatiska tester för enkel- och flerval\n\nStatus:\n- Färdigutvecklad 4 nov 2026\n- Driftsatt 5 nov 2026\n\nKällor:\n- [PR 5674 – fix(tags): preserve adjacent fields on blur](https://dev.azure.com/tengella/Tengella/_git/Tengella_bare/pullrequest/5674)",
+  "implementationDetails": "Så fungerar det:\n- Blur-hanteringen återställer bara komponentens eget sökfält\n- Destinationsfältets värde och fokus lämnas orörda\n\nVerifiering:\n- Automatiska tester för enkel- och flerval\n\nStatus:\n- Färdigutvecklad 4 nov 2026\n- Driftsatt 5 nov 2026",
   "whereInSystem": "Kund › Redigera › Taggar",
   "note": "Sprint 183, arbete 28 okt till 11 nov 2026",
   "complexity": { "level": "Låg", "points": 2, "reason": "En PR i en komponent, en arbetsdag." },
+  "developmentLinks": {
+    "issues": [{ "key": "DEV-180", "id": "<Linear issue UUID>" }],
+    "pullRequests": [
+      {
+        "id": 5674,
+        "repositoryId": "<Azure Repos repository UUID>",
+        "project": "Tengella",
+        "repository": "Tengella_bare",
+        "issue": "DEV-180",
+        "merge": { "commit": "<40-character SHA>", "mergedAt": "2026-11-04T15:02:11+01:00" }
+      }
+    ]
+  },
   "images": [
     {
       "path": "images/taggar-rut.png",

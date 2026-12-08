@@ -51,6 +51,13 @@ def sprint_window(sprint: int, environment: str) -> tuple[date, date]:
     return date.fromisoformat(data['startDate'][:10]), date.today()
 
 
+def solves(description: str) -> str | None:
+    """The one issue key in the PR's **Solves** paragraph, or None when absent or ambiguous."""
+    match = re.search(r'\*\*Solves:\*\*(.*?)(?:\n\s*\n|$)', description, re.DOTALL)
+    keys = set(ISSUE_KEY.findall(match.group(1))) if match else set()
+    return keys.pop() if len(keys) == 1 else None
+
+
 def completed_prs(author: str, start: datetime, end: datetime) -> list[dict]:
     """Page the whole project through the CLI's v2 continuation contract."""
     found = []
@@ -63,7 +70,9 @@ def completed_prs(author: str, start: datetime, end: datetime) -> list[dict]:
             repository = pr['repository']
             closed = datetime.fromisoformat(pr['closedDate'].replace('Z', '+00:00'))
             if start <= closed <= end:
-                found.append({'id': pr['id'], 'repository': repository, 'title': pr['title'],
+                found.append({'id': pr['id'], 'repository': repository, 'repositoryId': pr.get('repositoryId'),
+                              'project': pr['project'], 'title': pr['title'],
+                              'solves': solves(pr.get('description') or ''),
                               'url': f"https://dev.azure.com/tengella/{pr['project']}/_git/{repository}/pullrequest/{pr['id']}",
                               'source': pr['sourceRef'], 'target': pr['targetRef'],
                               'created': pr['createdDate'], 'closed': pr['closedDate'],

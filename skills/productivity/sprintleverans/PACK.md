@@ -11,7 +11,7 @@ these paths; keep the names exact.
 ├── orders/NN-slug/
 │   ├── order.json      authored fields and images per FIELDS.md (you write)
 │   ├── notes.md        evidence, caveats, open questions; never sent (you write)
-│   └── execution/      per-step CLI responses (deliver.py)
+│   └── execution/      per-step requests (<step>-request.json) and responses (deliver.py)
 ├── images/             approved PNG/JPEG copies (you write)
 ├── readiness.json      environment, IDs, sprint, duplicates (deliver.py preflight)
 ├── ledger.json         every operation ID, before and after dispatch (deliver.py)
@@ -28,7 +28,12 @@ these paths; keep the names exact.
   "environment": "production",
   "requester": "Jesper Liljegren",
   "choices": { "requireCustomerAccept": false, "shouldBeInvoiced": false },
-  "authorization": { "orderWrites": false, "instruction": null, "grantedAt": null },
+  "authorization": {
+    "orderWrites": false,
+    "developmentLinks": false,
+    "instruction": null,
+    "grantedAt": null
+  },
   "items": [
     {
       "id": "S183-05",
@@ -47,7 +52,9 @@ these paths; keep the names exact.
   `developed`.
 - `selected` and `authorization` change only on the user's word. Put their instruction, verbatim, in
   `authorization.instruction` and set `orderWrites: true`; `deliver.py run` refuses to write without
-  it.
+  it. Set `developmentLinks: true` only when the user also approved the listed Utvecklingsarbete
+  links, including those on existing Tickets and Orders. Without it `run` reports each link as a
+  gap.
 - `existingOrderId` set means deliver.py updates that Order instead of creating one; preflight does
   not count that Order as a duplicate.
 - `developer` (optional) names Ansvarig på utv. as the handler label in
