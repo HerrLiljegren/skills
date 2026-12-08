@@ -21,11 +21,6 @@ policy checks described in [AGENTS.md](AGENTS.md) and
 
 - [`close-issue`](./skills/engineering/close-issue/SKILL.md) — finish a launched issue and retire
   its owned workspace
-- [`launch-issue`](./skills/engineering/launch-issue/SKILL.md) — launch a Tengella issue into a
-  Worktrunk checkout and Herdr worker
-
-- [`nightly-builds`](./skills/engineering/nightly-builds/SKILL.md) — check Tengella nightly builds
-  and diagnose failures; silent when healthy
 - [`primer`](./skills/engineering/primer/SKILL.md) — create a ready-to-paste prompt for continuing
   current technical work in a fresh agent session
 
@@ -37,11 +32,6 @@ policy checks described in [AGENTS.md](AGENTS.md) and
   their worktrees, locally and on the remote
 
 ## Productivity
-
-### User-invoked
-
-- [`sprintleverans`](./skills/productivity/sprintleverans/SKILL.md) — audit sprint work and deliver
-  Swedish Tengella Orders
 
 ### Model-invoked
 

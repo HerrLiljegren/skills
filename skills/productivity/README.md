@@ -2,11 +2,6 @@
 
 Daily non-code workflows and personal utilities.
 
-## User-invoked
-
-- [`sprintleverans`](./sprintleverans/SKILL.md) — audit sprint work and deliver Swedish Tengella
-  Orders
-
 ## Model-invoked
 
 - [`agent-mailbox`](./agent-mailbox/SKILL.md) — exchange messages and files with the Windows VM
