@@ -19,8 +19,6 @@ policy checks described in [AGENTS.md](AGENTS.md) and
 
 ### User-invoked
 
-- [`close-issue`](./skills/engineering/close-issue/SKILL.md) — finish a launched issue and retire
-  its owned workspace
 - [`primer`](./skills/engineering/primer/SKILL.md) — create a ready-to-paste prompt for continuing
   current technical work in a fresh agent session
 
