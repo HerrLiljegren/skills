@@ -31,9 +31,12 @@ Completion: `manifest.json` names the sprint, period, environment, requester and
 Run `collect.py --pack <pack> --sprint <N>`. It pages completed PRs across the project as the
 signed-in author (`--author me`), following the CLI's `collection.nextCommand`. `--repo` filters the
 resulting rows when a narrower selection is needed. It writes completed PRs, Codex and Claude
-session leads, and screenshot leads for the sprint window into `<pack>/collect/`. Read T3 work with
-`t3_thread_list` (all projects, bounded) and `t3_thread_read` only for threads whose work has no PR
-yet. Count a mirrored or subagent thread once, with its parent.
+session leads, and screenshot leads for the sprint window into `<pack>/collect/`. For images,
+`collect.py` scans `~/.local/share/agent-artifacts` alongside `~/.t3/userdata/sprint-evidence` and
+`~/.t3/userdata/browser-artifacts`, filtering out tiny icons, `tmp-sweep-*` directories, and raw
+`step-*` frames from `agent-artifacts`. Read T3 work with `t3_thread_list` (all projects, bounded)
+and `t3_thread_read` only for threads whose work has no PR yet. Count a mirrored or subagent thread
+once, with its parent.
 
 Group by outcome, not by PR or session: one Order per delivered capability or fix. Merged PRs are
 the evidence for `done`; open PRs, prototypes and investigations are `wip`. Put each group in

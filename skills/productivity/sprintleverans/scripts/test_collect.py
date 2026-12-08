@@ -1,12 +1,21 @@
 import importlib.util
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('collect', Path(__file__).with_name('collect.py'))
 collect = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(collect)
+
+
+def fake_png(path: Path, width: int, height: int) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    header = (b'\x89PNG\r\n\x1a\n' + (13).to_bytes(4, 'big') + b'IHDR'
+              + width.to_bytes(4, 'big') + height.to_bytes(4, 'big') + b'\x08\x06\x00\x00\x00')
+    path.write_bytes(header + b'\x00' * 12)
+    return path
 
 
 class CollectionTests(unittest.TestCase):
@@ -30,6 +39,34 @@ class CollectionTests(unittest.TestCase):
         with patch.object(collect, 'tengella', return_value=dict(pullRequests=[], collection=dict(hasMore=True))):
             with self.assertRaises(SystemExit):
                 collect.completed_prs('me', datetime.now(timezone.utc), datetime.now(timezone.utc))
+
+    def test_screenshots_scan_agent_artifacts_and_filter_noise(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ev = root / 'sprint-evidence'
+            art = root / 'agent-artifacts'
+            br = root / 'browser-artifacts'
+            still = fake_png(art / 'tengella/dev-313/run/reviewer-still.png', 1280, 720)
+            hero = fake_png(art / 'tengella/dev-286/hero.png', 2560, 1600)
+            fake_png(art / 'tengella/dev-286/icon.png', 16, 16)
+            fake_png(art / 'mobil/portrait.png', 1080, 2400)
+            fake_png(art / 'tengella/dev-313/run/step-abcdef123456.png', 1280, 720)
+            fake_png(art / 'tmp-sweep-2026-11-30/scratch.png', 1600, 900)
+            ev_shot = fake_png(ev / 'custom.png', 900, 600)
+            lead = fake_png(root / 'session-only/lead.png', 800, 500)
+            now = datetime.now(timezone.utc)
+            with patch.object(collect, 'EVIDENCE_DIR', ev), \
+                    patch.object(collect, 'AGENT_ARTIFACTS_DIR', art), \
+                    patch.object(collect, 'BROWSER_ARTIFACTS_DIR', br):
+                rows = collect.screenshots(now - timedelta(hours=1), now + timedelta(hours=1), {str(lead)})
+        by_path = {row['path']: row for row in rows}
+        self.assertEqual({str(still), str(hero), str(ev_shot), str(lead)}, set(by_path))
+        self.assertEqual('agent-artifacts', by_path[str(still)]['source'])
+        self.assertEqual((1280, 720), (by_path[str(still)]['width'], by_path[str(still)]['height']))
+        self.assertTrue(by_path[str(still)]['isReviewerStill'])
+        self.assertFalse(by_path[str(hero)]['isReviewerStill'])
+        self.assertTrue(by_path[str(ev_shot)]['fromEvidenceFolder'])
+        self.assertEqual('session', by_path[str(lead)]['source'])
 
 
 if __name__ == '__main__':

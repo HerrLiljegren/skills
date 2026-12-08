@@ -149,10 +149,10 @@ PNG or JPEG, at most 20 MiB. Each image names its field and alt text (at most 50
 states what it shows and how old it is. An image older than the change shows the earlier state and
 says so in its alt text.
 
-Present draws an image about 1200 px wide, so capture a crop of the relevant region at device scale
-2: at least 1600 px wide and at most 1.25 times as tall as wide ✓. A full-page screenshot is scaled
-down when it is taken and stays blurry however it is displayed. Open each image at 100% before using
-it.
+Present draws an image about 1200 px wide: at least 1280 px wide and at most 1.25 times as tall as
+wide ✓. That matches `verify-webgui`'s `1280x720` `reviewer-still.png` and `outcome-card` captures
+while rejecting thumbnails and tall full-page captures; for fresh manual crops, capture at device
+scale 2 (`1600+ px` wide). Open each image at 100% before using it.
 
 ## Example
 

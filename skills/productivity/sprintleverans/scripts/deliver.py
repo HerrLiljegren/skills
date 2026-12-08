@@ -114,15 +114,15 @@ def lint(order: dict, root: Path) -> list[str]:
         if not image.get('alt') or len(image['alt']) > 500:
             problems.append(f"{image['path']}: alt text missing or over 500 characters")
         size = image_size(path) if path.is_file() else None
-        # Present draws images about 1200 CSS px wide. Fewer source pixels, or a tall full-page
-        # capture that the screenshot tool scaled down to fit, reads as blurry on the projector.
+        # Present draws images about 1200 CSS px wide. 1280 px matches verify-webgui stills
+        # while rejecting small thumbnails and tall full-page captures; 1600+ px / 2x stays preferred.
         if size and (size[0] < MIN_IMAGE_WIDTH or size[1] > 1.25 * size[0]):
             problems.append(f"{image['path']}: {size[0]}x{size[1]}; capture a crop at least "
                             f"{MIN_IMAGE_WIDTH} px wide and at most 1.25x as tall as wide")
     return problems
 
 
-MIN_IMAGE_WIDTH = 1600
+MIN_IMAGE_WIDTH = 1280
 
 
 def image_size(path: Path) -> tuple[int, int] | None:

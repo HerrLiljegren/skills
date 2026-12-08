@@ -17,7 +17,15 @@ from zoneinfo import ZoneInfo
 
 STOCKHOLM = ZoneInfo('Europe/Stockholm')
 EVIDENCE_DIR = Path.home() / '.t3/userdata/sprint-evidence'
-SCREENSHOT_DIRS = [EVIDENCE_DIR, Path.home() / '.t3/userdata/browser-artifacts']
+AGENT_ARTIFACTS_DIR = Path.home() / '.local/share/agent-artifacts'
+BROWSER_ARTIFACTS_DIR = Path.home() / '.t3/userdata/browser-artifacts'
+SCREENSHOT_DIRS = [EVIDENCE_DIR, AGENT_ARTIFACTS_DIR, BROWSER_ARTIFACTS_DIR]
+MIN_ARTIFACT_WIDTH = 1280
+MIN_ARTIFACT_HEIGHT = 200
+MAX_ARTIFACT_ASPECT = 1.25
+SKIP_ARTIFACT_DIRS = {'node_modules', '.git', 'scratch-work'}
+STEP_IMAGE = re.compile(r'^(?:step|assertion)-[0-9a-f]+\.png$', re.IGNORECASE)
+REVIEWER_IMAGE = re.compile(r'(?:^reviewer-still\.png$|outcome-card|stacked-strip)', re.IGNORECASE)
 PR_URL = re.compile(r'https://dev\.azure\.com/tengella/[^/\s<>)]+/_git/[^/\s<>)]+/pullrequest/\d+')
 ISSUE_KEY = re.compile(r'\b(?:DEV|LAB|PRO)-\d+\b')
 IMAGE_PATH = re.compile(r'/(?:home/[^/\s]+|tmp)/[^\s<>\])"\']+\.(?:png|jpe?g)', re.IGNORECASE)
@@ -137,19 +145,70 @@ def sessions(start: datetime, end: datetime) -> list[dict]:
     return rows
 
 
+def image_size(path: Path) -> tuple[int, int] | None:
+    """Width and height from a PNG or baseline/progressive JPEG header."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    if data[:8] == b'\x89PNG\r\n\x1a\n' and len(data) >= 24:
+        return int.from_bytes(data[16:20], 'big'), int.from_bytes(data[20:24], 'big')
+    position = 2
+    while data[:2] == b'\xff\xd8' and position + 9 < len(data):
+        marker, length = data[position + 1], int.from_bytes(data[position + 2:position + 4], 'big')
+        if length < 2:
+            break
+        if marker in (0xC0, 0xC1, 0xC2):
+            return (int.from_bytes(data[position + 7:position + 9], 'big'),
+                    int.from_bytes(data[position + 5:position + 7], 'big'))
+        position += 2 + length
+    return None
+
+
+def _source_for(file: Path) -> str:
+    if file.is_relative_to(EVIDENCE_DIR):
+        return 'sprint-evidence'
+    if file.is_relative_to(AGENT_ARTIFACTS_DIR):
+        return 'agent-artifacts'
+    if file.is_relative_to(BROWSER_ARTIFACTS_DIR):
+        return 'browser-artifacts'
+    return 'session'
+
+
 def screenshots(start: datetime, end: datetime, leads: set[str]) -> list[dict]:
     """Screenshot files from the evidence folders and session leads, dated by modification time."""
     paths = set(leads)
-    for folder in SCREENSHOT_DIRS:
-        if folder.is_dir():
-            paths.update(str(p) for p in folder.rglob('*') if p.suffix.lower() in ('.png', '.jpg', '.jpeg'))
+    for folder in (EVIDENCE_DIR, AGENT_ARTIFACTS_DIR, BROWSER_ARTIFACTS_DIR):
+        if not folder.is_dir():
+            continue
+        for candidate in folder.rglob('*'):
+            if candidate.suffix.lower() not in ('.png', '.jpg', '.jpeg') or not candidate.is_file():
+                continue
+            if folder == AGENT_ARTIFACTS_DIR and str(candidate) not in leads:
+                rel_parts = candidate.relative_to(AGENT_ARTIFACTS_DIR).parts[:-1]
+                if any(part.startswith('tmp-sweep-') or part in SKIP_ARTIFACT_DIRS for part in rel_parts):
+                    continue
+                if STEP_IMAGE.match(candidate.name):
+                    continue
+            paths.add(str(candidate))
     rows = []
     for path in sorted(paths):
         file = Path(path)
-        modified = datetime.fromtimestamp(file.stat().st_mtime, timezone.utc)
-        if start <= modified <= end:
-            rows.append({'path': path, 'modified': modified.isoformat(), 'bytes': file.stat().st_size,
-                         'fromEvidenceFolder': file.is_relative_to(EVIDENCE_DIR)})
+        if not file.is_file():
+            continue
+        stat = file.stat()
+        modified = datetime.fromtimestamp(stat.st_mtime, timezone.utc)
+        if not (start <= modified <= end):
+            continue
+        source = _source_for(file)
+        size = image_size(file)
+        if source == 'agent-artifacts' and path not in leads:
+            if not size or size[0] < MIN_ARTIFACT_WIDTH or size[1] < MIN_ARTIFACT_HEIGHT or size[1] > MAX_ARTIFACT_ASPECT * size[0]:
+                continue
+        rows.append({'path': path, 'modified': modified.isoformat(), 'bytes': stat.st_size,
+                     'fromEvidenceFolder': source == 'sprint-evidence', 'source': source,
+                     'width': size[0] if size else None, 'height': size[1] if size else None,
+                     'isReviewerStill': bool(REVIEWER_IMAGE.search(file.name))})
     return rows
 
 

@@ -108,6 +108,26 @@ class MarkdownCheckTests(unittest.TestCase):
         order = dict(implementationDetails='[Källa](https://example.com)')
         self.assertTrue(any('outside a bullet' in p for p in deliver.lint(order, Path('.'))))
 
+    def test_image_dimensions_allow_1280_stills_and_reject_narrow_or_tall(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            base = dict(title='Bevara uppgifter', purpose='Att behålla uppgifter.',
+                        customerNeed='Personal förlorade sina uppgifter.',
+                        howIsItSolvedToday='De skriver in allt igen.',
+                        solution='Uppgifterna ligger kvar.',
+                        implementationDetails='Källor:\n- [PR 42](https://example.com/pr/42)',
+                        note='Sprint 185, arbete 25 nov till 8 dec 2026')
+            for name, dims, ok in [('still.png', (1280, 720), True),
+                                   ('narrow.png', (1100, 700), False),
+                                   ('tall.png', (1280, 2000), False)]:
+                path = root / name
+                header = (b'\x89PNG\r\n\x1a\n' + (13).to_bytes(4, 'big') + b'IHDR'
+                          + dims[0].to_bytes(4, 'big') + dims[1].to_bytes(4, 'big') + b'\x08\x06\x00\x00\x00')
+                path.write_bytes(header + b'\x00' * 12)
+                order = dict(base, images=[dict(path=name, field='solution', alt='Testbild.')])
+                problems = deliver.lint(order, root)
+                self.assertEqual(ok, not problems, f'{name} {dims}: {problems}')
+
 
 if __name__ == '__main__':
     unittest.main()
